@@ -1,9 +1,11 @@
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowDownCircle,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ArrowUpCircle,
   CheckCircle2,
   Hand,
 } from 'lucide-react';
@@ -45,6 +47,20 @@ const CUE_CONFIG: Record<
     bgClass: 'bg-indigo-50 text-indigo-950',
     borderClass: 'border-indigo-400',
   },
+  subir: {
+    title: 'Subir de andar (Elevador / Escada)',
+    gloss: 'LIBRAS: SINAL DE SUBIR / ANDAR SUPERIOR',
+    gestureHint: 'Mão com palma para cima elevando-se verticalmente indicando pavimento superior.',
+    bgClass: 'bg-teal-50 text-teal-950',
+    borderClass: 'border-teal-500',
+  },
+  descer: {
+    title: 'Descer de andar (Elevador / Escada)',
+    gloss: 'LIBRAS: SINAL DE DESCER / ANDAR INFERIOR',
+    gestureHint: 'Mão com palma voltada para baixo descendo suavemente indicando pavimento inferior.',
+    bgClass: 'bg-teal-50 text-teal-950',
+    borderClass: 'border-teal-500',
+  },
   atencao: {
     title: 'Atenção: Barreira física',
     gloss: 'LIBRAS: SINAL DE ATENÇÃO / CUIDADO',
@@ -81,6 +97,20 @@ function LibrasAnimatedVisual({ cue }: { cue: LibrasCue }) {
       return (
         <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-inner">
           <ArrowRight className="h-12 w-12 animate-pulse" aria-hidden="true" />
+          <Hand className="absolute bottom-1.5 right-1.5 h-5 w-5 opacity-90" aria-hidden="true" />
+        </div>
+      );
+    case 'subir':
+      return (
+        <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-inner">
+          <ArrowUpCircle className="h-12 w-12 animate-bounce" aria-hidden="true" />
+          <Hand className="absolute bottom-1.5 right-1.5 h-5 w-5 opacity-90" aria-hidden="true" />
+        </div>
+      );
+    case 'descer':
+      return (
+        <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl bg-teal-700 text-white shadow-inner">
+          <ArrowDownCircle className="h-12 w-12 animate-bounce" aria-hidden="true" />
           <Hand className="absolute bottom-1.5 right-1.5 h-5 w-5 opacity-90" aria-hidden="true" />
         </div>
       );

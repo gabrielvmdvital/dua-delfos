@@ -6,7 +6,12 @@ import { ModeSelector } from './components/ModeSelector';
 import { NavigationPanel } from './components/NavigationPanel';
 import { QrScannerModal } from './components/QrScannerModal';
 import { RouteControls } from './components/RouteControls';
-import { CAMPUS_NODES, type CampusNode } from './data/campusFcap';
+import {
+  CAMPUS_NODES,
+  FLOOR_LABELS,
+  type CampusNode,
+  type FloorLevel,
+} from './data/campusFcap';
 import { useAccessibilityMode } from './hooks/useAccessibilityMode';
 import { useSpeech } from './hooks/useSpeech';
 import {
@@ -17,7 +22,8 @@ import {
 } from './utils/dijkstra';
 
 function formatStepAnnouncement(step: RouteStep, route: ComputedRoute): string {
-  const base = `Passo ${step.stepIndex + 1} de ${route.steps.length}. ${step.instruction}`;
+  const locationContext = `${step.node.block}, ${FLOOR_LABELS[step.node.floor]}`;
+  const base = `Passo ${step.stepIndex + 1} de ${route.steps.length}, ${locationContext}. ${step.instruction}`;
   if (step.isBarrier && step.barrierAlert) {
     return `${base} ${step.barrierAlert}`;
   }
@@ -40,6 +46,7 @@ export function App() {
   const [originId, setOriginId] = useState<string>('portaria');
   const [destinationId, setDestinationId] = useState<string>('biblioteca');
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
+  const [activeFloor, setActiveFloor] = useState<FloorLevel>(0);
   const [isQrModalOpen, setIsQrModalOpen] = useState<boolean>(false);
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
@@ -56,6 +63,13 @@ export function App() {
 
   const currentStep = route?.steps[safeStepIndex] ?? null;
   const currentNodeId = currentStep?.node.id ?? originId;
+
+  // Sincroniza o pavimento exibido no mapa com o passo atual da navegação
+  useEffect(() => {
+    if (currentStep) {
+      setActiveFloor(currentStep.node.floor);
+    }
+  }, [currentStep]);
 
   const isFirstRenderRef = useRef(true);
   const prevRouteKeyRef = useRef<string>('');
@@ -323,7 +337,10 @@ export function App() {
                 <MapView
                   route={route}
                   currentNodeId={currentNodeId}
+                  activeFloor={activeFloor}
+                  onSelectFloor={setActiveFloor}
                   onSelectNodeAsOrigin={setOriginId}
+                  onSelectNodeAsDestination={setDestinationId}
                 />
               </div>
             )}
@@ -344,7 +361,10 @@ export function App() {
               <MapView
                 route={route}
                 currentNodeId={currentNodeId}
+                activeFloor={activeFloor}
+                onSelectFloor={setActiveFloor}
                 onSelectNodeAsOrigin={setOriginId}
+                onSelectNodeAsDestination={setDestinationId}
               />
             )}
           </div>
@@ -356,7 +376,10 @@ export function App() {
                 <MapView
                   route={route}
                   currentNodeId={currentNodeId}
+                  activeFloor={activeFloor}
+                  onSelectFloor={setActiveFloor}
                   onSelectNodeAsOrigin={setOriginId}
+                  onSelectNodeAsDestination={setDestinationId}
                 />
               </div>
             )}

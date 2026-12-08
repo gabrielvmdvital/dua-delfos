@@ -1,8 +1,11 @@
 import {
   AlertTriangle,
+  ArrowDownCircle,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ArrowUpCircle,
+  Building2,
   CheckCircle2,
   Footprints,
   Repeat,
@@ -11,7 +14,7 @@ import {
   SkipForward,
   Volume2,
 } from 'lucide-react';
-import type { DirectionCue } from '../data/campusFcap';
+import { FLOOR_LABELS, type DirectionCue } from '../data/campusFcap';
 import type { AccessibilityMode } from '../hooks/useAccessibilityMode';
 import type { ComputedRoute } from '../utils/dijkstra';
 import { LibrasCueCard } from './LibrasCueCard';
@@ -27,12 +30,22 @@ interface NavigationPanelProps {
   onReadBarrierAlerts: () => void;
 }
 
-function BigDirectionIcon({ cue, className }: { cue: DirectionCue | 'chegou'; className?: string }) {
+function BigDirectionIcon({
+  cue,
+  className,
+}: {
+  cue: DirectionCue | 'chegou';
+  className?: string;
+}) {
   switch (cue) {
     case 'esquerda':
       return <ArrowLeft className={className} aria-hidden="true" />;
     case 'direita':
       return <ArrowRight className={className} aria-hidden="true" />;
+    case 'subir':
+      return <ArrowUpCircle className={className} aria-hidden="true" />;
+    case 'descer':
+      return <ArrowDownCircle className={className} aria-hidden="true" />;
     case 'atencao':
       return <AlertTriangle className={className} aria-hidden="true" />;
     case 'chegou':
@@ -76,6 +89,7 @@ export function NavigationPanel({
   const currentStep = route.steps[currentStepIndex] ?? route.steps[0];
   const hasNextStep = currentStepIndex < route.steps.length - 1;
   const isBarrierStep = currentStep.isBarrier;
+  const floorsSummary = route.floorsVisited.map((f) => FLOOR_LABELS[f]).join(' → ');
 
   return (
     <section
@@ -93,42 +107,66 @@ export function NavigationPanel({
 
       {/* Resumo da rota */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl p-3 ${
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 ${
           isBlind
             ? 'border-2 border-[#FFD700] bg-neutral-950 text-[#FFD700]'
             : 'border border-slate-200 bg-slate-50 text-slate-800'
         }`}
       >
-        <div className="flex items-center gap-2">
-          <Footprints className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="text-sm font-bold sm:text-base">
-            Distância total: {route.totalDistanceMeters} m ({route.steps.length} passos)
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 text-sm font-bold sm:text-base">
+            <Footprints className="h-5 w-5 shrink-0" aria-hidden="true" />
+            {route.totalDistanceMeters} m ({route.steps.length} passos)
+          </span>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+              isBlind
+                ? 'border border-[#FFD700] text-[#FFD700]'
+                : 'bg-blue-100 text-blue-900'
+            }`}
+          >
+            <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {floorsSummary}
           </span>
         </div>
 
-        {route.hasInaccessibleSegments ? (
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
-              isBlind
-                ? 'border-2 border-[#FFD700] bg-black text-[#FFD700]'
-                : 'bg-red-100 text-red-900 border border-red-300'
-            }`}
-          >
-            <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-            Contém {route.barrierNodes.length} barreira(s) física(s)
-          </span>
-        ) : (
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
-              isBlind
-                ? 'border-2 border-white bg-black text-white'
-                : 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-            }`}
-          >
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            Rota 100% Acessível (Sem barreiras P1–P6)
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {route.usesElevator && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold ${
+                isBlind
+                  ? 'border-2 border-white bg-black text-white'
+                  : 'border border-teal-300 bg-teal-100 text-teal-900'
+              }`}
+            >
+              Elevador Acessível
+            </span>
+          )}
+
+          {route.hasInaccessibleSegments ? (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                isBlind
+                  ? 'border-2 border-[#FFD700] bg-black text-[#FFD700]'
+                  : 'border border-red-300 bg-red-100 text-red-900'
+              }`}
+            >
+              <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+              Contém {route.barrierNodes.length} barreira(s) / escada(s)
+            </span>
+          ) : (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                isBlind
+                  ? 'border-2 border-white bg-black text-white'
+                  : 'border border-emerald-300 bg-emerald-100 text-emerald-900'
+              }`}
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              Rota 100% Acessível
+            </span>
+          )}
+        </div>
       </div>
 
       {/* MODO SURDO: Cartão em alto destaque visual + Alerta pulsante + Card Libras */}
@@ -152,7 +190,8 @@ export function NavigationPanel({
 
               <div className="flex-1 text-center sm:text-left">
                 <div className="text-xs font-black uppercase tracking-wider text-blue-800">
-                  Passo {currentStepIndex + 1} de {route.steps.length} — {currentStep.node.name}
+                  Passo {currentStepIndex + 1} de {route.steps.length} • {currentStep.node.block} (
+                  {FLOOR_LABELS[currentStep.node.floor]})
                 </div>
                 <p className="mt-1 text-2xl font-extrabold leading-snug text-slate-950 sm:text-3xl">
                   {currentStep.instruction}
@@ -168,7 +207,10 @@ export function NavigationPanel({
                 <AlertTriangle className="h-7 w-7 shrink-0" aria-hidden="true" />
                 <div>
                   <div className="text-xs font-black uppercase tracking-wider">
-                    Alerta Visual & Tátil — Barreira {currentStep.node.barrierCode}
+                    Alerta Visual & Tátil —{' '}
+                    {currentStep.node.barrierCode
+                      ? `Barreira ${currentStep.node.barrierCode}`
+                      : 'Escada sem elevador'}
                   </div>
                   <div className="text-base font-bold">{currentStep.barrierAlert}</div>
                 </div>
@@ -185,7 +227,8 @@ export function NavigationPanel({
         <div className="space-y-4">
           <div className="rounded-2xl border-4 border-[#FFD700] bg-black p-5">
             <div className="text-sm font-extrabold uppercase tracking-wider text-[#FFD700]">
-              Passo {currentStepIndex + 1} de {route.steps.length} — {currentStep.node.name}
+              Passo {currentStepIndex + 1} de {route.steps.length} — {currentStep.node.block} (
+              {FLOOR_LABELS[currentStep.node.floor]})
             </div>
             <p className="mt-2 text-2xl font-extrabold leading-relaxed text-white">
               {currentStep.instruction}
@@ -198,19 +241,20 @@ export function NavigationPanel({
               >
                 <div className="flex items-center gap-2 text-base font-black uppercase">
                   <AlertTriangle className="h-6 w-6 shrink-0" aria-hidden="true" />
-                  <span>Alerta de Barreira {currentStep.node.barrierCode}</span>
+                  <span>
+                    Alerta de Barreira {currentStep.node.barrierCode ?? '(Escada)'}
+                  </span>
                 </div>
                 <p className="mt-1 text-lg font-bold">{currentStep.barrierAlert}</p>
               </div>
             )}
           </div>
 
-          {/* Botões amplos e fixos exigidos na especificação */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <button
               type="button"
               onClick={onRepeatSpeech}
-              className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl border-4 border-[#FFD700] bg-black px-4 py-3 text-base font-extrabold text-[#FFD700] hover:bg-neutral-900 cursor-pointer"
+              className="inline-flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border-4 border-[#FFD700] bg-black px-4 py-3 text-base font-extrabold text-[#FFD700] hover:bg-neutral-900"
             >
               <Repeat className="h-5 w-5" aria-hidden="true" />
               <span>Repetir Instrução</span>
@@ -220,7 +264,7 @@ export function NavigationPanel({
               type="button"
               onClick={onNextStep}
               disabled={!hasNextStep}
-              className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl border-4 border-[#FFD700] bg-[#FFD700] px-4 py-3 text-base font-extrabold text-black disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border-4 border-[#FFD700] bg-[#FFD700] px-4 py-3 text-base font-extrabold text-black disabled:cursor-not-allowed disabled:opacity-40"
             >
               <SkipForward className="h-5 w-5" aria-hidden="true" />
               <span>Próximo Passo</span>
@@ -229,7 +273,7 @@ export function NavigationPanel({
             <button
               type="button"
               onClick={onReadBarrierAlerts}
-              className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl border-4 border-white bg-black px-4 py-3 text-base font-extrabold text-white hover:bg-neutral-900 cursor-pointer"
+              className="inline-flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border-4 border-white bg-black px-4 py-3 text-base font-extrabold text-white hover:bg-neutral-900"
             >
               <Volume2 className="h-5 w-5" aria-hidden="true" />
               <span>Ler Alertas de Barreira</span>
@@ -255,7 +299,8 @@ export function NavigationPanel({
             </div>
             <div>
               <div className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                Passo {currentStepIndex + 1} de {route.steps.length} — {currentStep.node.name}
+                Passo {currentStepIndex + 1} de {route.steps.length} • {currentStep.node.block} (
+                {FLOOR_LABELS[currentStep.node.floor]})
               </div>
               <p className="mt-0.5 text-base font-bold text-slate-900">{currentStep.instruction}</p>
               {isBarrierStep && currentStep.barrierAlert && (
@@ -268,7 +313,7 @@ export function NavigationPanel({
         </div>
       )}
 
-      {/* Lista de passos */}
+      {/* Lista completa de etapas */}
       <div>
         <h2
           className={`mb-2 text-sm font-extrabold uppercase tracking-wider ${
@@ -299,7 +344,7 @@ export function NavigationPanel({
                   type="button"
                   onClick={() => onSelectStep(step.stepIndex)}
                   aria-current={isActive ? 'step' : undefined}
-                  className={`flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition cursor-pointer ${
+                  className={`flex w-full cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 text-left transition ${
                     isBlind ? 'min-h-[56px]' : ''
                   } ${itemStyle}`}
                 >
@@ -318,8 +363,19 @@ export function NavigationPanel({
                   </span>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-sm font-bold">{step.node.name}</span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          isBlind
+                            ? isActive
+                              ? 'bg-black text-[#FFD700]'
+                              : 'border border-[#FFD700] text-[#FFD700]'
+                            : 'bg-slate-200/80 text-slate-700'
+                        }`}
+                      >
+                        {step.node.block} • {FLOOR_LABELS[step.node.floor]}
+                      </span>
                       {step.distanceFromPrevMeters > 0 && (
                         <span
                           className={`text-xs ${
@@ -333,6 +389,17 @@ export function NavigationPanel({
                           ({step.distanceFromPrevMeters} m)
                         </span>
                       )}
+                      {step.edgeFromPrev?.transitionType === 'elevator' && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[11px] font-extrabold ${
+                            isBlind
+                              ? 'border border-current bg-black text-white'
+                              : 'bg-teal-100 text-teal-900'
+                          }`}
+                        >
+                          Elevador
+                        </span>
+                      )}
                       {step.isBarrier && (
                         <span
                           className={`rounded px-1.5 py-0.5 text-[11px] font-extrabold ${
@@ -341,7 +408,7 @@ export function NavigationPanel({
                               : 'bg-red-100 text-red-800'
                           }`}
                         >
-                          {step.node.barrierCode ?? 'Barreira'}
+                          {step.node.barrierCode ?? 'Escada'}
                         </span>
                       )}
                     </div>

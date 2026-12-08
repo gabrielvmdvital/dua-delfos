@@ -1,5 +1,15 @@
-import { ArrowRightLeft, LocateFixed, QrCode, ShieldCheck, Eye, EyeOff } from 'lucide-react';
-import type { CampusNode } from '../data/campusFcap';
+import { useMemo, useState } from 'react';
+import {
+  ArrowRightLeft,
+  Eye,
+  EyeOff,
+  LocateFixed,
+  QrCode,
+  Search,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import { FLOOR_LABELS, type CampusNode } from '../data/campusFcap';
 import type { AccessibilityMode } from '../hooks/useAccessibilityMode';
 
 interface RouteControlsProps {
@@ -19,6 +29,39 @@ interface RouteControlsProps {
   onToggleBlindTextOnly: () => void;
 }
 
+const QUICK_DESTINATIONS: Array<{ id: string; label: string }> = [
+  { id: 'c_0_diretoria', label: 'Diretoria (Bloco C)' },
+  { id: 'biblioteca', label: 'Biblioteca (5º Andar)' },
+  { id: 'c_5_informatica', label: 'Lab. Informática (5º Andar)' },
+  { id: 'c_0_auditorio', label: 'Auditório Principal' },
+  { id: 'c_3_professores', label: 'Sala Professores (Bloco C)' },
+  { id: 'ab_1_professores', label: 'Sala Professores (Bloco A)' },
+  { id: 'ab_1_informatica', label: 'Lab. Informática (Bloco A)' },
+  { id: 'ab_1_secretaria_graduacao', label: 'Secretaria Graduação' },
+  { id: 'secretaria', label: 'Pós-Graduação (2º Andar)' },
+  { id: 'c_4_mestrado', label: 'Coord. Mestrado' },
+];
+
+function groupNodesByBlockAndFloor(nodes: CampusNode[]): Array<{
+  label: string;
+  items: CampusNode[];
+}> {
+  const groups = new Map<string, CampusNode[]>();
+
+  for (const node of nodes) {
+    const groupLabel =
+      node.type === 'barrier'
+        ? 'Barreiras Mapeadas (P1–P6 — Térreo)'
+        : `${node.block} — ${FLOOR_LABELS[node.floor]}`;
+
+    const list = groups.get(groupLabel) ?? [];
+    list.push(node);
+    groups.set(groupLabel, list);
+  }
+
+  return Array.from(groups.entries()).map(([label, items]) => ({ label, items }));
+}
+
 export function RouteControls({
   nodes,
   originId,
@@ -36,9 +79,21 @@ export function RouteControls({
   onToggleBlindTextOnly,
 }: RouteControlsProps) {
   const isBlind = mode === 'blind';
+  const [searchQuery, setSearchQuery] = useState('');
 
-  const keyNodes = nodes.filter((n) => n.type !== 'barrier');
-  const barrierNodes = nodes.filter((n) => n.type === 'barrier');
+  const groupedNodes = useMemo(() => groupNodesByBlockAndFloor(nodes), [nodes]);
+
+  const searchResults = useMemo(() => {
+    const normalized = searchQuery.trim().toLowerCase();
+    if (!normalized) return [];
+    return nodes
+      .filter((node) => {
+        const haystack =
+          `${node.name} ${node.block} ${FLOOR_LABELS[node.floor]} ${node.description ?? ''}`.toLowerCase();
+        return haystack.includes(normalized);
+      })
+      .slice(0, 8);
+  }, [nodes, searchQuery]);
 
   const selectClass = isBlind
     ? 'w-full min-h-[56px] rounded-lg border-2 border-[#FFD700] bg-black px-3 py-2 text-lg font-bold text-[#FFD700]'
@@ -50,13 +105,111 @@ export function RouteControls({
 
   return (
     <section
-      aria-label="Planejamento de rota e localização"
+      aria-label="Planejamento de rota, busca de salas e localização"
       className={
         isBlind
           ? 'rounded-2xl border-4 border-[#FFD700] bg-black p-4 text-white'
           : 'rounded-2xl border border-slate-200 bg-white p-4 shadow-sm'
       }
     >
+      {/* Busca rápida de salas, laboratórios, diretorias e setores */}
+      <div className="mb-4">
+        <label
+          htmlFor="room-search-input"
+          className={`mb-1 flex items-center gap-1.5 text-sm font-bold ${
+            isBlind ? 'text-[#FFD700]' : 'text-slate-700'
+          }`}
+        >
+          <Search className="h-4 w-4" aria-hidden="true" />
+          <span>Buscar sala, laboratório, diretoria, secretaria ou bloco</span>
+        </label>
+        <input
+          id="room-search-input"
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Ex.: Diretoria, Informática, Professores, Sala C-201, Mestrado, Auditório..."
+          aria-label="Buscar destino interno por nome de sala, setor ou bloco"
+          className={
+            isBlind
+              ? 'w-full min-h-[56px] rounded-lg border-2 border-[#FFD700] bg-black px-3 py-2 text-base font-bold text-white placeholder:text-neutral-400'
+              : 'w-full min-h-[42px] rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white'
+          }
+        />
+
+        {searchResults.length > 0 && (
+          <ul
+            aria-label="Resultados da busca de salas"
+            className={`mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 ${
+              isBlind ? 'border-2 border-[#FFD700] p-2 rounded-xl' : ''
+            }`}
+          >
+            {searchResults.map((node) => (
+              <li key={node.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeDestination(node.id);
+                    setSearchQuery('');
+                  }}
+                  className={
+                    isBlind
+                      ? 'flex w-full min-h-[56px] items-center justify-between rounded-lg border-2 border-white bg-black px-3 py-2 text-left text-sm font-bold text-[#FFD700] hover:bg-neutral-900 cursor-pointer'
+                      : 'flex w-full items-center justify-between rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-left text-xs font-semibold text-slate-900 hover:bg-blue-100 cursor-pointer'
+                  }
+                >
+                  <span className="truncate pr-2">{node.name}</span>
+                  <span
+                    className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                      isBlind ? 'bg-[#FFD700] text-black' : 'bg-white text-blue-800'
+                    }`}
+                  >
+                    Ir para cá
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Atalhos rápidos de destinos mais procurados */}
+      <div className="mb-4">
+        <div
+          className={`mb-1.5 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider ${
+            isBlind ? 'text-[#FFD700]' : 'text-slate-500'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Destinos Rápidos (Plantas dos Blocos A, B e C)</span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {QUICK_DESTINATIONS.map((item) => {
+            const active = destinationId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onChangeDestination(item.id)}
+                aria-pressed={active}
+                className={
+                  isBlind
+                    ? active
+                      ? 'min-h-[48px] rounded-lg border-2 border-[#FFD700] bg-[#FFD700] px-3 py-1.5 text-xs font-extrabold text-black cursor-pointer'
+                      : 'min-h-[48px] rounded-lg border-2 border-[#FFD700] bg-black px-3 py-1.5 text-xs font-bold text-[#FFD700] hover:bg-neutral-900 cursor-pointer'
+                    : active
+                      ? 'rounded-full bg-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm cursor-pointer'
+                      : 'rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 cursor-pointer'
+                }
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Seletores completos Origem / Destino agrupados por Bloco e Pavimento */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_1fr] md:items-end">
         <div>
           <label
@@ -72,20 +225,15 @@ export function RouteControls({
             className={selectClass}
             aria-label="Selecionar ponto de origem no campus"
           >
-            <optgroup label="Pontos Principais do Campus">
-              {keyNodes.map((node) => (
-                <option key={node.id} value={node.id}>
-                  {node.name}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Pontos com Barreiras Mapeadas (P1–P6)">
-              {barrierNodes.map((node) => (
-                <option key={node.id} value={node.id}>
-                  {node.name}
-                </option>
-              ))}
-            </optgroup>
+            {groupedNodes.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.items.map((node) => (
+                  <option key={node.id} value={node.id}>
+                    {node.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
         </div>
 
@@ -110,7 +258,7 @@ export function RouteControls({
             htmlFor="destination-select"
             className={`mb-1 block text-sm font-bold ${isBlind ? 'text-[#FFD700]' : 'text-slate-700'}`}
           >
-            Destino (Para onde quer ir)
+            Destino (Sala, Laboratório ou Setor)
           </label>
           <select
             id="destination-select"
@@ -119,20 +267,15 @@ export function RouteControls({
             className={selectClass}
             aria-label="Selecionar ponto de destino no campus"
           >
-            <optgroup label="Pontos Principais do Campus">
-              {keyNodes.map((node) => (
-                <option key={node.id} value={node.id}>
-                  {node.name}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Pontos com Barreiras Mapeadas (P1–P6)">
-              {barrierNodes.map((node) => (
-                <option key={node.id} value={node.id}>
-                  {node.name}
-                </option>
-              ))}
-            </optgroup>
+            {groupedNodes.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.items.map((node) => (
+                  <option key={node.id} value={node.id}>
+                    {node.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
         </div>
       </div>
@@ -155,7 +298,7 @@ export function RouteControls({
           />
           <ShieldCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span className="text-sm font-bold sm:text-base">
-            Priorizar rota acessível (evitar escadas/barreiras)
+            Priorizar rota acessível (evitar escadas/barreiras e usar elevadores)
           </span>
         </label>
 

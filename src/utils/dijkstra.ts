@@ -1,8 +1,10 @@
 import {
   CAMPUS_EDGES,
   CAMPUS_NODES,
+  FLOOR_LABELS,
   type CampusEdge,
   type CampusNode,
+  type FloorLevel,
   type LibrasCue,
 } from '../data/campusFcap';
 
@@ -27,15 +29,17 @@ export interface ComputedRoute {
   barrierNodes: CampusNode[];
   hasInaccessibleSegments: boolean;
   avoidBarriersRequested: boolean;
+  floorsVisited: FloorLevel[];
+  usesElevator: boolean;
+  usesStairs: boolean;
 }
 
 const INACCESSIBLE_EDGE_PENALTY = 10000;
 
 /**
- * Calcula a menor rota entre dois nós do campus usando Dijkstra.
- * Quando `avoidBarriers` é true, arestas com `accessible: false` recebem
- * penalidade alta para priorizar trajetos acessíveis, mantendo fallback caso
- * o próprio destino/origem só seja alcançável por trecho com barreira.
+ * Calcula a menor rota (inclusive multi-andar) entre dois nós do campus usando Dijkstra.
+ * Quando `avoidBarriers` é true, arestas com `accessible: false` (barreiras P1–P6 ou escadas)
+ * recebem penalidade alta para priorizar trajetos acessíveis e elevadores do Bloco C.
  */
 export function findAccessibleRoute(
   originId: string,
@@ -53,6 +57,7 @@ export function findAccessibleRoute(
   }
 
   if (originId === destinationId) {
+    const isBarrier = origin.type === 'barrier' || Boolean(origin.barrierCode);
     return {
       origin,
       destination,
@@ -63,17 +68,20 @@ export function findAccessibleRoute(
           stepIndex: 0,
           node: origin,
           edgeFromPrev: null,
-          instruction: `Você já está no destino: ${origin.name}.`,
+          instruction: `Você já está no destino: ${origin.name} (${origin.block} — ${FLOOR_LABELS[origin.floor]}).`,
           distanceFromPrevMeters: 0,
-          isBarrier: origin.type === 'barrier',
+          isBarrier,
           barrierAlert: origin.barrierAlert,
           librasCue: 'chegou',
         },
       ],
       totalDistanceMeters: 0,
-      barrierNodes: origin.type === 'barrier' ? [origin] : [],
+      barrierNodes: isBarrier ? [origin] : [],
       hasInaccessibleSegments: false,
       avoidBarriersRequested: avoidBarriers,
+      floorsVisited: [origin.floor],
+      usesElevator: false,
+      usesStairs: false,
     };
   }
 
@@ -139,7 +147,6 @@ export function findAccessibleRoute(
     return null;
   }
 
-  // Reconstrói o caminho do destino até a origem
   const pathEdges: CampusEdge[] = [];
   const pathNodes: CampusNode[] = [];
   let cursor = destinationId;
@@ -157,11 +164,13 @@ export function findAccessibleRoute(
   const steps: RouteStep[] = pathNodes.map((node, index) => {
     const edgeFromPrev = index === 0 ? null : pathEdges[index - 1];
     const isLast = index === pathNodes.length - 1;
-    const isBarrier = node.type === 'barrier' || Boolean(node.barrierCode);
+    const isStairTransition = edgeFromPrev?.transitionType === 'stairs' && !edgeFromPrev.accessible;
+    const isBarrier =
+      node.type === 'barrier' || Boolean(node.barrierCode) || Boolean(isStairTransition);
 
     let instruction: string;
     if (index === 0) {
-      instruction = `Ponto de partida: ${node.name}.`;
+      instruction = `Ponto de partida: ${node.name} (${node.block} — ${FLOOR_LABELS[node.floor]}).`;
     } else if (isLast) {
       instruction = `${edgeFromPrev!.instruction} Você chegou ao destino: ${node.name}.`;
     } else {
@@ -171,6 +180,8 @@ export function findAccessibleRoute(
     let librasCue: LibrasCue = 'seguir';
     if (isLast) {
       librasCue = 'chegou';
+    } else if (edgeFromPrev?.directionCue === 'subir' || edgeFromPrev?.directionCue === 'descer') {
+      librasCue = edgeFromPrev.directionCue;
     } else if (isBarrier) {
       librasCue = 'atencao';
     } else if (edgeFromPrev) {
@@ -186,14 +197,26 @@ export function findAccessibleRoute(
       instruction,
       distanceFromPrevMeters: edgeFromPrev ? edgeFromPrev.distanceMeters : 0,
       isBarrier,
-      barrierAlert: node.barrierAlert,
+      barrierAlert:
+        node.barrierAlert ??
+        (isStairTransition
+          ? 'Atenção: este trecho utiliza escadas (sem elevador ou plataforma elevatória neste bloco).'
+          : undefined),
       librasCue,
     };
   });
 
   const totalDistanceMeters = pathEdges.reduce((sum, edge) => sum + edge.distanceMeters, 0);
-  const barrierNodes = pathNodes.filter((n) => n.type === 'barrier' || Boolean(n.barrierCode));
+  const barrierNodes = pathNodes.filter(
+    (n, idx) =>
+      n.type === 'barrier' ||
+      Boolean(n.barrierCode) ||
+      (idx > 0 && pathEdges[idx - 1]?.transitionType === 'stairs' && !pathEdges[idx - 1]?.accessible),
+  );
   const hasInaccessibleSegments = pathEdges.some((e) => !e.accessible);
+  const floorsVisited = Array.from(new Set(pathNodes.map((n) => n.floor))).sort((a, b) => a - b);
+  const usesElevator = pathEdges.some((e) => e.transitionType === 'elevator');
+  const usesStairs = pathEdges.some((e) => e.transitionType === 'stairs');
 
   return {
     origin,
@@ -205,6 +228,9 @@ export function findAccessibleRoute(
     barrierNodes,
     hasInaccessibleSegments,
     avoidBarriersRequested: avoidBarriers,
+    floorsVisited,
+    usesElevator,
+    usesStairs,
   };
 }
 
@@ -228,20 +254,22 @@ export function haversineDistanceMeters(
 }
 
 /**
- * Encontra o nó do campus mais próximo de uma coordenada GPS.
+ * Encontra o nó térreo do campus mais próximo de uma coordenada GPS.
  */
 export function findNearestCampusNode(
   lat: number,
   lng: number,
   nodes: CampusNode[] = CAMPUS_NODES,
 ): { node: CampusNode; distanceMeters: number } | null {
-  if (nodes.length === 0) return null;
+  const groundNodes = nodes.filter((n) => n.floor === 0);
+  const candidates = groundNodes.length > 0 ? groundNodes : nodes;
+  if (candidates.length === 0) return null;
 
-  let nearest = nodes[0];
+  let nearest = candidates[0];
   let bestDistance = haversineDistanceMeters(lat, lng, nearest.lat, nearest.lng);
 
-  for (let i = 1; i < nodes.length; i++) {
-    const candidate = nodes[i];
+  for (let i = 1; i < candidates.length; i++) {
+    const candidate = candidates[i];
     const dist = haversineDistanceMeters(lat, lng, candidate.lat, candidate.lng);
     if (dist < bestDistance) {
       bestDistance = dist;

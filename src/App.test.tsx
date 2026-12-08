@@ -10,14 +10,17 @@ import { AccessibilityProvider } from './hooks/useAccessibilityMode';
 vi.mock('./components/MapView', () => ({
   MapView: ({
     currentNodeId,
+    activeFloor,
     route,
   }: {
     currentNodeId: string;
+    activeFloor: number;
     route: { hasInaccessibleSegments?: boolean } | null;
   }) => (
     <div
       data-testid="campus-map"
       data-current-node={currentNodeId}
+      data-active-floor={String(activeFloor)}
       data-has-barriers={String(Boolean(route?.hasInaccessibleSegments))}
     />
   ),
@@ -172,6 +175,29 @@ describe('DUA Delfos — Fluxo completo de Acessibilidade e Navegação', () => 
       screen.getByRole('button', { name: /Alternar para visualização somente texto/i }),
     );
     expect(screen.queryByTestId('campus-map')).not.toBeInTheDocument();
+  });
+
+  it('permite buscar salas internas e navegar até a Diretoria e 5º Andar atualizando o pavimento no mapa', () => {
+    renderApp();
+
+    // Rota inicial vai da Portaria (Térreo) até Biblioteca (5º Andar) usando elevador
+    expect(screen.getByTestId('campus-map')).toHaveAttribute('data-active-floor', '0');
+    expect(screen.getByText(/Elevador Acessível/i)).toBeInTheDocument();
+
+    // Avança até o passo do 5º Andar via Simulador Demo
+    const nextBtn = screen.getByRole('button', { name: /Avançar para o próximo passo/i });
+    fireEvent.click(nextBtn); // patio_externo (0)
+    fireEvent.click(nextBtn); // rampa_acessivel (0)
+    fireEvent.click(nextBtn); // c_0_hall (0)
+    fireEvent.click(nextBtn); // c_5_hall (5)
+    expect(screen.getByTestId('campus-map')).toHaveAttribute('data-active-floor', '5');
+
+    // Busca pela Diretoria e seleciona como destino
+    const searchInput = screen.getByLabelText(/Buscar destino interno/i);
+    fireEvent.change(searchInput, { target: { value: 'Diretoria' } });
+    fireEvent.click(screen.getByRole('button', { name: /Diretoria \/ Sala do Diretor/i }));
+
+    expect(screen.getByLabelText(/Selecionar ponto de destino/i)).toHaveValue('c_0_diretoria');
   });
 
   it('index.html inclui o script oficial do Widget VLibras', () => {
